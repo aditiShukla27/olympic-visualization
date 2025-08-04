@@ -88,7 +88,7 @@
         }
 
         .filter-warning {
-            color: red;
+            color: #E97451;
             font-size: 14px;
             text-align: center;
             margin-top: 10px;
@@ -101,7 +101,7 @@
 
         .manual-annotation-label {
             font-size: 12px;
-            fill: crimson;
+            fill: #E97451;
             font-weight: 600;
         }
     </style>
@@ -188,18 +188,19 @@
                     .attr("cx", xVal)
                     .attr("cy", thisY)
                     .attr("r", 6)
-                    .attr("fill", "crimson");
+                    .attr("fill", "#E97451");
                 g.append("line")
                     .attr("x1", xVal)
                     .attr("y1", thisY)
                     .attr("x2", xVal)
                     .attr("y2", thisY - 40)
-                    .attr("stroke", "crimson")
+                    .attr("stroke", "#E97451")
                     .attr("stroke-width", 2);
                 g.append("text")
                     .attr("x", xVal + 5)
                     .attr("y", thisY - 45)
                     .attr("class", "manual-annotation-label")
+                    .attr("text-anchor", "middle")
                     .text(def.label);
             });
         }
