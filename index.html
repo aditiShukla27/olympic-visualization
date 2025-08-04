@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Olympic Medal Trends - Narrative Visualization</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+            background: #fff;
+            color: #222;
+            margin: 1rem;
+        }
+
+        h1 {
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 0.25rem;
+        }
+
+        p {
+            font-weight: 400;
+            max-width: 700px;
+            margin: 0 auto 2rem auto;
+            font-size: 16px;
+            color: #555;
+            text-align: center;
+        }
+
+        .controls {
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+
+        select {
+            margin: 0 0.5rem;
+            padding: 0.25rem;
+            font-family: inherit;
+            font-size: 14px;
+        }
+
+        #visualization-container {
+            display: block;
+            margin: 0 auto;
+            max-width: 960px;
+        }
+
+        svg {
+            display: block;
+            margin: 0 auto;
+            background: #fff;
+        }
+
+        .axis-label {
+            font-size: 14px;
+            font-weight: 600;
+            fill: #333;
+        }
+
+        .legend {
+            font-size: 13px;
+        }
+
+        .legend rect {
+            stroke-width: 1;
+            stroke: #ccc;
+        }
+
+        .nav-buttons {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .nav-buttons button {
+            padding: 8px 16px;
+            margin: 0 10px;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .scene-indicator {
+            text-align: center;
+            margin-bottom: 10px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        .filter-warning {
+            color: red;
+            font-size: 14px;
+            text-align: center;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .legend-title {
+            font-weight: bold;
+        }
+
+        .manual-annotation-label {
+            font-size: 12px;
+            fill: crimson;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="scene-indicator">Scene 1 of 3</div>
+    <div id="title-container">
+        <h1>The Growth and Variability of Olympic Medals Over Time</h1>
+        <p>This line chart shows the total number of Olympic medals awarded at each Games since 1900, highlighting
+            growth and sharp oscillations after 1990.</p>
+    </div>
+    <div id="visualization-container">
+        <svg width="960" height="500"></svg>
+    </div>
+    <div class="nav-buttons">
+        <button id="prev-btn" disabled>Previous</button>
+        <button id="next-btn">Next</button>
+    </div>
+    <script>
+        const state = {
+            currentScene: 1,
+            totalScenes: 3,
+            data: null
+        };
+
+
+        const svg = d3.select("svg");
+        const titleContainer = d3.select("#title-container");
+        const sceneIndicator = d3.select(".scene-indicator");
+        const prevBtn = d3.select("#prev-btn");
+        const nextBtn = d3.select("#next-btn");
+        const margin = { top: 50, right: 30, bottom: 70, left: 70 };
+        const width = 960 - margin.left - margin.right;
+        const height = 500 - margin.top - margin.bottom;
+
+
+        prevBtn.on("click", () => { if (state.currentScene > 1) { state.currentScene--; updateScene(); } });
+        nextBtn.on("click", () => { if (state.currentScene < state.totalScenes) { state.currentScene++; updateScene(); } });
+
+
+        function updateScene() {
+            prevBtn.attr("disabled", state.currentScene === 1 ? true : null);
+            nextBtn.attr("disabled", state.currentScene === state.totalScenes ? true : null);
+            sceneIndicator.text(`Scene ${state.currentScene} of ${state.totalScenes}`);
+            svg.selectAll("*").remove();
+            d3.selectAll(".controls").remove();
+            d3.selectAll(".filter-warning").remove();
+
+
+            switch (state.currentScene) {
+                case 1: loadScene1(); break;
+                case 2: loadScene2(); break;
+                case 3: loadScene3(); break;
+            }
+        }
+
+
+        // --- Shared annotation function for all scenes
+        function renderAnnotations(g, data, x, y, valueAccessor = d => d.Total_Medals) {
+            const annDefs = [
+                { year: 1916, label: "No Olympics (1916) WWI" },
+                { year: 1940, label: "No Olympics (1940) WWII" },
+                { year: 1944, label: "No Olympics (1944) WWII" },
+                { year: 1948, label: "Medal surge post-WWII" },
+                { year: 1980, label: "1980: Boycotts" },
+                { year: 1992, label: "Games split: spikes" },
+                { year: 1972, label: "Munich Games" },
+                { year: 1920, label: "First Olympics after WWI" },
+                { year: 2008, label: "Beijing: China's Emergence" }
+            ];
+            annDefs.forEach(def => {
+                const found = data.find(d => +d.Year === def.year);
+                if (!found) return;
+                const thisY = y(valueAccessor(found));
+                // Adjust for both scaleBand (bars) and scaleLinear (dots)
+                let xVal;
+                if (typeof x.bandwidth === "function") {
+                    xVal = x(def.year) + x.bandwidth() / 2;
+                } else {
+                    xVal = x(def.year);
+                }
+                g.append("circle")
+                    .attr("cx", xVal)
+                    .attr("cy", thisY)
+                    .attr("r", 6)
+                    .attr("fill", "crimson");
+                g.append("line")
+                    .attr("x1", xVal)
+                    .attr("y1", thisY)
+                    .attr("x2", xVal)
+                    .attr("y2", thisY - 40)
+                    .attr("stroke", "crimson")
+                    .attr("stroke-width", 2);
+                g.append("text")
+                    .attr("x", xVal + 5)
+                    .attr("y", thisY - 45)
+                    .attr("class", "manual-annotation-label")
+                    .text(def.label);
+            });
+        }
+
+
+        // --- Scene 1 (unchanged, but uses shared annotation logic)
+        function loadScene1() {
+            titleContainer.select("h1").text("The Growth and Variability of Olympic Medals Over Time");
+            titleContainer.select("p").text("This line chart shows the total number of Olympic medals awarded at each Games since 1900, highlighting growth and sharp oscillations after 1990.");
+            svg.attr("width", 960).attr("height", 500);
+            const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+            const medalData = state.data.filter(d => d.Medal !== "");
+            const medalsByYear = d3.rollups(
+                medalData,
+                v => v.length,
+                d => +d.Year
+            ).map(([year, total]) => ({ Year: year, Total_Medals: total }))
+                .sort((a, b) => a.Year - b.Year);
+
+
+            const x = d3.scaleBand()
+                .domain(medalsByYear.map(d => d.Year))
+                .range([0, width])
+                .padding(0.1);
+
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(medalsByYear, d => d.Total_Medals)]).nice()
+                .range([height, 0]);
+
+
+            g.append("g").attr("transform", `translate(0,${height})`)
+                .call(d3.axisBottom(x))
+                .selectAll("text").attr("transform", "rotate(-45)").style("text-anchor", "end");
+            g.append("g").call(d3.axisLeft(y));
+            g.append("text").attr("class", "axis-label").attr("transform", "rotate(-90)")
+                .attr("y", -50).attr("x", -height / 2).attr("text-anchor", "middle")
+                .text("Total Medals Awarded");
+            g.append("text").attr("class", "axis-label").attr("y", height + 60)
+                .attr("x", width / 2).attr("text-anchor", "middle").text("Year");
+
+
+            // Line
+            const line = d3.line()
+                .x(d => x(d.Year) + x.bandwidth() / 2)
+                .y(d => y(d.Total_Medals));
+            g.append("path")
+                .datum(medalsByYear)
+                .attr("fill", "none")
+                .attr("stroke", "#3366cc")
+                .attr("stroke-width", 2.5)
+                .attr("d", line);
+
+
+            // --- Annotations for Scene 1 using shared function ---
+            renderAnnotations(g, medalsByYear, x, y);
+        }
+
+
+        // --- Scene 2 with consistent annotation style ---
+        function loadScene2() {
+            titleContainer.select("h1").text("Medal Counts by Country Over Time");
+            titleContainer.select("p").text("This stacked bar chart shows how dominant countries like the USA, USSR, and China have performed across Olympic Games.");
+            svg.attr("width", 960).attr("height", 500);
+            const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+            const medalData = state.data.filter(d => d.Medal !== "");
+            const topCountries = ["USA", "URS", "CHN", "GER", "GBR"];
+            const medalsByYearCountry = d3.rollup(
+                medalData, v => v.length, d => +d.Year,
+                d => topCountries.includes(d.NOC) ? d.NOC : "Other"
+            );
+            const years = Array.from(medalsByYearCountry.keys()).sort((a, b) => a - b);
+            const stackedData = years.map(year => {
+                const row = { Year: year };
+                const countryData = medalsByYearCountry.get(year);
+                topCountries.forEach(country => { row[country] = countryData?.get(country) || 0; });
+                return row;
+            });
+            const series = d3.stack().keys(topCountries)(stackedData);
+            const x = d3.scaleBand().domain(years).range([0, width]).padding(0.1);
+            const y = d3.scaleLinear().domain([0, d3.max(stackedData, d =>
+                topCountries.reduce((sum, c) => sum + d[c], 0))]).nice().range([height, 0]);
+
+
+            g.append("g").attr("transform", `translate(0,${height})`)
+                .call(d3.axisBottom(x))
+                .selectAll("text").attr("transform", "rotate(-45)").style("text-anchor", "end");
+            g.append("g").call(d3.axisLeft(y));
+            g.append("text").attr("class", "axis-label")
+                .attr("transform", "rotate(-90)").attr("y", -50).attr("x", -height / 2)
+                .attr("text-anchor", "middle").text("Total Medals");
+            g.append("text").attr("class", "axis-label").attr("y", height + 60)
+                .attr("x", width / 2).attr("text-anchor", "middle").text("Year");
+            const blueScale = d3.scaleOrdinal().domain(topCountries)
+                .range(d3.schemeBlues[topCountries.length + 1].slice(1));
+            g.append("g").selectAll("g").data(series).join("g")
+                .attr("fill", d => blueScale(d.key))
+                .selectAll("rect").data(d => d).join("rect")
+                .attr("x", d => x(d.data.Year))
+                .attr("y", d => y(d[1]))
+                .attr("height", d => y(d[0]) - y(d[1]))
+                .attr("width", x.bandwidth());
+            const legend = svg.append("g").attr("class", "legend")
+                .attr("transform", `translate(${margin.left},10)`);
+            legend.append("text").attr("class", "legend-title").attr("y", -10).text("Country");
+            topCountries.forEach((country, i) => {
+                const row = legend.append("g").attr("transform", `translate(${i * 85},0)`);
+                row.append("rect").attr("width", 15).attr("height", 15).attr("fill", blueScale(country));
+                row.append("text").attr("x", 20).attr("y", 12).text(country);
+            });
+
+
+            // --- Annotations for Scene 2 ---
+            renderAnnotations(g, stackedData, x, y, d =>
+                topCountries.reduce((sum, c) => sum + d[c], 0)
+            );
+        }
+
+
+        // --- Scene 3 with annotation logic for multi-medal view ---
+        function loadScene3() {
+            titleContainer.select("h1").text("Interactive Medal Exploration by Sport and Gender");
+            titleContainer.select("p").text("Explore how different countries have performed in specific sports across Olympic history.");
+            svg.attr("width", 960).attr("height", 500);
+
+
+            d3.selectAll(".controls").remove();
+            d3.select("#title-container").node().insertAdjacentHTML('afterend', `
+<div class="controls">
+Country: <select id="country"><option value="">All Countries</option></select>
+Sport: <select id="sport"><option value="">All Sports</option></select>
+Gender: <select id="gender">
+<option value="All" selected>All</option>
+<option value="M">Male</option>
+<option value="F">Female</option>
+</select>
+Medal: <select id="medal">
+<option value="All" selected>All</option>
+<option value="Gold">Gold</option>
+<option value="Silver">Silver</option>
+<option value="Bronze">Bronze</option>
+</select>
+</div>
+`);
+
+
+            d3.selectAll(".filter-warning").remove();
+            d3.select("#visualization-container")
+                .insert("div", ":first-child")
+                .attr("class", "filter-warning")
+                .style("display", "none")
+                .text("No data available for the selected filters.");
+
+
+            const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+            const medalColors = { "Gold": "#ffd700", "Silver": "#c0c0c0", "Bronze": "#cd7f32" };
+
+
+            const medalData = state.data.filter(d => d.Medal && d.Medal !== "");
+            const countries = Array.from(new Set(medalData.map(d => d.NOC))).sort();
+            const sports = Array.from(new Set(medalData.map(d => d.Sport))).sort();
+
+
+            const countrySelect = d3.select("#country");
+            const sportSelect = d3.select("#sport");
+            const genderSelect = d3.select("#gender");
+            const medalSelect = d3.select("#medal");
+            countries.forEach(c => countrySelect.append("option").attr("value", c).text(c));
+            sports.forEach(s => sportSelect.append("option").attr("value", s).text(s));
+            medalSelect.property("value", "All");
+            countrySelect.on("change", drawChart);
+            sportSelect.on("change", drawChart);
+            genderSelect.on("change", drawChart);
+            medalSelect.on("change", drawChart);
+
+
+            function drawChart() {
+                g.selectAll("*").remove();
+                svg.selectAll(".legend").remove();
+                d3.selectAll(".filter-warning").style("display", "none");
+
+
+                const selectedCountry = countrySelect.node().value;
+                const selectedSport = sportSelect.node().value;
+                const selectedGender = genderSelect.node().value;
+                const selectedMedal = medalSelect.node().value;
+                const filtered = medalData.filter(d => {
+                    return (selectedCountry === "" || d.NOC === selectedCountry) &&
+                        (selectedSport === "" || d.Sport === selectedSport) &&
+                        (selectedGender === "All" || d.Sex === selectedGender) &&
+                        (selectedMedal === "All" || d.Medal === selectedMedal);
+                });
+
+
+                if (filtered.length === 0) {
+                    d3.select(".filter-warning").style("display", "block");
+                    g.append("text").attr("x", width / 2).attr("y", height / 2)
+                        .attr("text-anchor", "middle").text("No data for selected filters");
+                    return;
+                }
+
+
+                const years = Array.from(new Set(filtered.map(d => +d.Year))).sort((a, b) => a - b);
+
+
+                if (selectedMedal === "All") {
+                    // Stacked bars
+                    const grouped = d3.rollup(filtered,
+                        v => v.length, d => +d.Year, d => d.Medal);
+                    const processedData = years.map(year => {
+                        const medalsForYear = grouped.get(year) || new Map();
+                        return {
+                            Year: year,
+                            Gold: medalsForYear.get("Gold") || 0,
+                            Silver: medalsForYear.get("Silver") || 0,
+                            Bronze: medalsForYear.get("Bronze") || 0
+                        };
+                    });
+                    const keys = ["Gold", "Silver", "Bronze"];
+                    const x = d3.scaleBand().domain(years).range([0, width]).padding(0.1);
+                    const y = d3.scaleLinear()
+                        .domain([0, d3.max(processedData, d => d.Gold + d.Silver + d.Bronze)]).nice()
+                        .range([height, 0]);
+                    const stack = d3.stack().keys(keys);
+                    const series = stack(processedData);
+                    g.append("g").selectAll("g").data(series).join("g")
+                        .attr("fill", d => medalColors[d.key])
+                        .selectAll("rect").data(d => d).join("rect")
+                        .attr("x", d => x(d.data.Year))
+                        .attr("y", d => y(d[1]))
+                        .attr("height", d => y(d[0]) - y(d[1]))
+                        .attr("width", x.bandwidth());
+                    g.append("g").attr("transform", `translate(0,${height})`)
+                        .call(d3.axisBottom(x)).selectAll("text")
+                        .attr("transform", "rotate(-45)").style("text-anchor", "end");
+                    g.append("g").call(d3.axisLeft(y));
+                    g.append("text").attr("class", "axis-label")
+                        .attr("transform", "rotate(-90)").attr("y", -50).attr("x", -height / 2)
+                        .attr("text-anchor", "middle").text("Medal Count");
+                    g.append("text").attr("class", "axis-label")
+                        .attr("y", height + 60).attr("x", width / 2)
+                        .attr("text-anchor", "middle").text("Year");
+                    const legend = svg.append("g").attr("class", "legend")
+                        .attr("transform", `translate(${margin.left},10)`);
+                    legend.append("text").attr("class", "legend-title").attr("y", -10).text("Medal");
+                    ["Gold", "Silver", "Bronze"].forEach((medal, i) => {
+                        const row = legend.append("g").attr("transform", `translate(${i * 75},0)`);
+                        row.append("rect").attr("width", 15).attr("height", 15).attr("fill", medalColors[medal]);
+                        row.append("text").attr("x", 20).attr("y", 12).text(medal);
+                    });
+
+
+                    // --- Annotations for Scene 3, only when not heavily filtered ---
+                    renderAnnotations(g, processedData, x, y, d => d.Gold + d.Silver + d.Bronze);
+
+
+                } else {
+                    // Single medal type: just bars, skip annotation
+                    const grouped = d3.rollup(filtered, v => v.length, d => +d.Year);
+                    const processedData = years.map(year => ({
+                        Year: year, Count: grouped.get(year) || 0
+                    }));
+                    const x = d3.scaleBand().domain(years).range([0, width]).padding(0.1);
+                    const y = d3.scaleLinear()
+                        .domain([0, d3.max(processedData, d => d.Count)]).nice()
+                        .range([height, 0]);
+                    g.selectAll("rect").data(processedData).join("rect")
+                        .attr("x", d => x(d.Year))
+                        .attr("y", d => y(d.Count))
+                        .attr("height", d => height - y(d.Count))
+                        .attr("width", x.bandwidth())
+                        .attr("fill", medalColors[selectedMedal]);
+                    g.append("g").attr("transform", `translate(0,${height})`)
+                        .call(d3.axisBottom(x)).selectAll("text")
+                        .attr("transform", "rotate(-45)").style("text-anchor", "end");
+                    g.append("g").call(d3.axisLeft(y));
+                    g.append("text").attr("class", "axis-label")
+                        .attr("transform", "rotate(-90)").attr("y", -50).attr("x", -height / 2)
+                        .attr("text-anchor", "middle").text("Medal Count");
+                    g.append("text").attr("class", "axis-label")
+                        .attr("y", height + 60).attr("x", width / 2)
+                        .attr("text-anchor", "middle").text("Year");
+                    const legend = svg.append("g").attr("class", "legend")
+                        .attr("transform", `translate(${margin.left},10)`);
+                    legend.append("text")
+                        .attr("class", "legend-title")
+                        .attr("y", -10).text("Medal");
+                    const row = legend.append("g");
+                    row.append("rect")
+                        .attr("width", 15).attr("height", 15)
+                        .attr("fill", medalColors[selectedMedal]);
+                    row.append("text")
+                        .attr("x", 20).attr("y", 12)
+                        .text(selectedMedal);
+                    renderAnnotations(g, processedData, x, y, d => d.Count);
+                }
+            }
+
+
+            drawChart();
+        }
+
+
+        // --- Initial load (unchanged) ---
+        d3.csv("athlete_events_reduced.csv").then(data => {
+            state.data = data;
+            loadScene1();
+        }).catch(error => {
+            console.error("Error loading data:", error);
+            d3.select("#visualization-container").append("div").attr("class", "error")
+                .text("Error loading 'athlete_events.csv': Please check your server and file location.");
+        });
+    </script>
+</body>
+
+</html>
